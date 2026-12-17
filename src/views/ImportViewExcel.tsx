@@ -47,11 +47,13 @@ import { T, useTranslate } from '@tolgee/react';
 // Typ für Tag-Ergebnisse
 type TagResult = { id: string; name: string };
 
-export const IMPORT_TAG_ID = "KATALOG-IMPORT";
+const IMPORT_TAG_ID = "KATALOG-IMPORT";
 
 // Define the structure for entity data
 interface EntityData {
   name: string;
+  nameEn?: string;
+  description?: string;
   id: string;
 }
 
@@ -67,6 +69,84 @@ type CheckedRows = { [key: number]: boolean };
 type CheckedRowsTable = {
   entities: CheckedRows;
   relations: CheckedRows;
+};
+
+const IMPORT_EXCEL_SESSION_KEY = "importExcelDraft";
+
+type ImportExcelDraft = {
+  importTag: string;
+  textFieldValues: { [key: string]: string };
+  selectedLetters: { [key: string]: string };
+  useTextField: { [key: string]: boolean };
+  checkedRows: CheckedRowsTable;
+  generatedUUIDs: { [entityType: string]: { [name: string]: string } };
+  sequentialUUIDs: {
+    [entityType: string]: Array<{ name: string; uuid: string; order: number }>
+  };
+  uuidGenerationNeeded: { [entityType: string]: boolean };
+};
+
+const createInitialCheckedRows = (): CheckedRowsTable => ({
+  entities: Array(9)
+    .fill(false)
+    .reduce((acc, _, index) => ({ ...acc, [index]: false }), {}),
+  relations: Array(10)
+    .fill(false)
+    .reduce((acc, _, index) => ({ ...acc, [index]: false }), {}),
+});
+
+const createEmptyImportExcelDraft = (): ImportExcelDraft => ({
+  importTag: "",
+  textFieldValues: {},
+  selectedLetters: {},
+  useTextField: {},
+  checkedRows: createInitialCheckedRows(),
+  generatedUUIDs: {},
+  sequentialUUIDs: {},
+  uuidGenerationNeeded: {},
+});
+
+const normalizeImportExcelDraft = (draft: ImportExcelDraft): ImportExcelDraft => ({
+  ...createEmptyImportExcelDraft(),
+  ...draft,
+  checkedRows: {
+    ...createInitialCheckedRows(),
+    ...draft.checkedRows,
+    entities: {
+      ...createInitialCheckedRows().entities,
+      ...(draft.checkedRows?.entities ?? {}),
+    },
+    relations: {
+      ...createInitialCheckedRows().relations,
+      ...(draft.checkedRows?.relations ?? {}),
+    },
+  },
+});
+
+const loadImportExcelDraft = (): ImportExcelDraft => {
+  try {
+    const rawDraft = window.sessionStorage.getItem(IMPORT_EXCEL_SESSION_KEY);
+    return rawDraft ? normalizeImportExcelDraft(JSON.parse(rawDraft)) : createEmptyImportExcelDraft();
+  } catch (error) {
+    console.warn(error);
+    return createEmptyImportExcelDraft();
+  }
+};
+
+const saveImportExcelDraft = (draft: ImportExcelDraft) => {
+  try {
+    window.sessionStorage.setItem(IMPORT_EXCEL_SESSION_KEY, JSON.stringify(draft));
+  } catch (error) {
+    console.warn(error);
+  }
+};
+
+const clearImportExcelDraft = () => {
+  try {
+    window.sessionStorage.removeItem(IMPORT_EXCEL_SESSION_KEY);
+  } catch (error) {
+    console.warn(error);
+  }
 };
 // Styled components for better organization and consistency
 const StyledTableContainer = styled(TableContainer)<TableContainerProps>(({ theme }) => ({
@@ -137,10 +217,17 @@ const ActionButton = styled(Button)<ButtonProps>(({ theme }) => ({
 
 export function ImportViewExcel() {
   const [entitiesFile, setEntitiesFile] = useState<File | null>(null);
-  const [importTag, setImportTag] = useState(""); // Changed from IMPORT_TAG_ID to empty string
-  const [textFieldValues, setTextFieldValues] = useState<{
-    [key: string]: string;
-  }>({});
+  const [importDraft, setImportDraft] = useState<ImportExcelDraft>(() => loadImportExcelDraft());
+  const {
+    importTag,
+    textFieldValues,
+    selectedLetters,
+    useTextField,
+    checkedRows,
+    generatedUUIDs,
+    sequentialUUIDs,
+    uuidGenerationNeeded,
+  } = importDraft;
   const { enqueueSnackbar } = useSnackbar();
   const [valid, setValid] = useState<boolean | null>(null); // Use null for uninitialized state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -161,53 +248,120 @@ export function ImportViewExcel() {
   // Ref for abort controller
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // UUID Management for automatic ID generation
-  const [generatedUUIDs, setGeneratedUUIDs] = useState<{
-    [entityType: string]: { [name: string]: string }
-  }>({});
+  type ImportDraftUpdater =
+    | Partial<ImportExcelDraft>
+    | ((prev: ImportExcelDraft) => ImportExcelDraft);
 
-  // Sequential UUIDs for ordered entities (preserves Excel row order)
-  const [sequentialUUIDs, setSequentialUUIDs] = useState<{
-    [entityType: string]: Array<{ name: string; uuid: string; order: number }>
-  }>({});
-  
-  // State for managing UUID generation
-  const [uuidGenerationNeeded, setUuidGenerationNeeded] = useState<{
-    [entityType: string]: boolean
-  }>({});
-  
+  const updateImportDraft = (updater: ImportDraftUpdater) => {
+    setImportDraft((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : { ...prev, ...updater };
+      saveImportExcelDraft(next);
+      return next;
+    });
+  };
+
+  const setImportTagDraft = (value: string) => {
+    updateImportDraft({ importTag: value });
+  };
+
+  const setTextFieldValuesDraft = (
+    value: { [key: string]: string } | ((prev: { [key: string]: string }) => { [key: string]: string })
+  ) => {
+    updateImportDraft((prev) => ({
+      ...prev,
+      textFieldValues: typeof value === "function" ? value(prev.textFieldValues) : value,
+    }));
+  };
+
+  const setSelectedLettersDraft = (
+    value: { [key: string]: string } | ((prev: { [key: string]: string }) => { [key: string]: string })
+  ) => {
+    updateImportDraft((prev) => ({
+      ...prev,
+      selectedLetters: typeof value === "function" ? value(prev.selectedLetters) : value,
+    }));
+  };
+
+  const setUseTextFieldDraft = (
+    value: { [key: string]: boolean } | ((prev: { [key: string]: boolean }) => { [key: string]: boolean })
+  ) => {
+    updateImportDraft((prev) => ({
+      ...prev,
+      useTextField: typeof value === "function" ? value(prev.useTextField) : value,
+    }));
+  };
+
+  const setCheckedRowsDraft = (
+    value: CheckedRowsTable | ((prev: CheckedRowsTable) => CheckedRowsTable)
+  ) => {
+    updateImportDraft((prev) => ({
+      ...prev,
+      checkedRows: typeof value === "function" ? value(prev.checkedRows) : value,
+    }));
+  };
+
+  const setGeneratedUUIDsDraft = (
+    value:
+      | { [entityType: string]: { [name: string]: string } }
+      | ((prev: { [entityType: string]: { [name: string]: string } }) => { [entityType: string]: { [name: string]: string } })
+  ) => {
+    updateImportDraft((prev) => ({
+      ...prev,
+      generatedUUIDs: typeof value === "function" ? value(prev.generatedUUIDs) : value,
+    }));
+  };
+
+  const setSequentialUUIDsDraft = (
+    value:
+      | { [entityType: string]: Array<{ name: string; uuid: string; order: number }> }
+      | ((
+          prev: { [entityType: string]: Array<{ name: string; uuid: string; order: number }> }
+        ) => { [entityType: string]: Array<{ name: string; uuid: string; order: number }> })
+  ) => {
+    updateImportDraft((prev) => ({
+      ...prev,
+      sequentialUUIDs: typeof value === "function" ? value(prev.sequentialUUIDs) : value,
+    }));
+  };
+
+  const setUuidGenerationNeededDraft = (
+    value:
+      | { [entityType: string]: boolean }
+      | ((prev: { [entityType: string]: boolean }) => { [entityType: string]: boolean })
+  ) => {
+    updateImportDraft((prev) => ({
+      ...prev,
+      uuidGenerationNeeded: typeof value === "function" ? value(prev.uuidGenerationNeeded) : value,
+    }));
+  };
+
   // Function to get or create UUID for a name in a specific entity type
   const getOrCreateUUID = (entityType: string, name: string): string => {
     if (!name || name.trim() === '') return '';
     
     const trimmedName = name.trim();
-    
-    // Initialize entity type if not exists
-    if (!generatedUUIDs[entityType]) {
-      const newUUID = uuidv4();
-      setGeneratedUUIDs(prev => ({
-        ...prev,
-        [entityType]: { [trimmedName]: newUUID }
-      }));
-      return newUUID;
-    }
-    
-    // Return existing UUID if name already has one
-    if (generatedUUIDs[entityType][trimmedName]) {
-      return generatedUUIDs[entityType][trimmedName];
-    }
-    
-    // Generate new UUID for new name
-    const newUUID = uuidv4();
-    setGeneratedUUIDs(prev => ({
-      ...prev,
-      [entityType]: {
-        ...prev[entityType],
-        [trimmedName]: newUUID
+    let existingOrNewUUID = "";
+
+    setGeneratedUUIDsDraft((prev) => {
+      const next: { [entityType: string]: { [name: string]: string } } = { ...prev };
+
+      if (!next[entityType]) {
+        existingOrNewUUID = uuidv4();
+        next[entityType] = { [trimmedName]: existingOrNewUUID };
+      } else if (!next[entityType][trimmedName]) {
+        existingOrNewUUID = uuidv4();
+        next[entityType] = {
+          ...next[entityType],
+          [trimmedName]: existingOrNewUUID
+        };
+      } else {
+        existingOrNewUUID = next[entityType][trimmedName];
       }
-    }));
+
+      return next;
+    });
     
-    return newUUID;
+    return existingOrNewUUID;
   };
 
   // Function to get all generated UUIDs for an entity type (for dropdowns in relations)
@@ -222,9 +376,9 @@ export function ImportViewExcel() {
 
   // Function to clear generated UUIDs (useful when starting a new import)
   const clearGeneratedUUIDs = () => {
-    setGeneratedUUIDs({});
-    setSequentialUUIDs({});
-    setUuidGenerationNeeded({});
+    setGeneratedUUIDsDraft({});
+    setSequentialUUIDsDraft({});
+    setUuidGenerationNeededDraft({});
   };
 
   // Function to generate UUIDs for a specific entity type from Excel data
@@ -248,10 +402,10 @@ export function ImportViewExcel() {
       const name = textFieldValues[`name${entityIndex}`] || "";
       if (name.trim()) {
         const uuid = uuidv4();
-        setSequentialUUIDs(prev => ({
-          ...prev,
+        setSequentialUUIDsDraft({
+          ...sequentialUUIDs,
           [entityType]: [{ name: name.trim(), uuid, order: 0 }]
-        }));
+        });
         // UUID-Generation visuell über Interface ersichtlich, keine Snackbar nötig
       }
       return;
@@ -306,15 +460,15 @@ export function ImportViewExcel() {
       generatedEntries.sort((a, b) => a.order - b.order);
 
       if (generatedEntries.length > 0) {
-        setSequentialUUIDs(prev => ({
-          ...prev,
+        setSequentialUUIDsDraft({
+          ...sequentialUUIDs,
           [entityType]: generatedEntries
-        }));
+        });
         
-        setUuidGenerationNeeded(prev => ({
-          ...prev,
+        setUuidGenerationNeededDraft({
+          ...uuidGenerationNeeded,
           [entityType]: false
-        }));
+        });
 
         const totalRows = Array.from(uniqueNames.keys()).length;
         const duplicateCount = (function() {
@@ -506,22 +660,6 @@ export function ImportViewExcel() {
     );
   };
 
-  // States for dropdown selections
-  const [selectedLetters, setSelectedLetters] = useState<{
-    [key: string]: string;
-  }>({});
-  const [useTextField, setUseTextField] = useState<{ [key: string]: boolean }>(
-    {}
-  );
-  const [checkedRows, setCheckedRows] = useState<CheckedRowsTable>({
-    entities: Array(9)
-      .fill(false)
-      .reduce((acc, _, index) => ({ ...acc, [index]: false }), {}),
-    relations: Array(10)
-      .fill(false)
-      .reduce((acc, _, index) => ({ ...acc, [index]: false }), {}),
-  });
-  const [selectAllEntities, setSelectAllEntities] = useState(false); // New state for "Select All" checkbox
 
   // get list of tags
   const { refetch } = useQuery(FindTagsDocument, {
@@ -556,14 +694,14 @@ export function ImportViewExcel() {
   };
 
   const handleImportTagChange = (event: any) => {
-    setImportTag(event.target.value);
+    setImportTagDraft(event.target.value);
   };
 
   const handleTextFieldChange = (
     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     key: string
   ) => {
-    setTextFieldValues((prev) => ({ ...prev, [key]: event.target.value }));
+    setTextFieldValuesDraft((prev) => ({ ...prev, [key]: event.target.value }));
   };
 
   const handleimportExcel = async (
@@ -736,18 +874,9 @@ export function ImportViewExcel() {
   };
 
   const handleClearTable = () => {
-    setTextFieldValues({});
-    setSelectedLetters({});
-    setCheckedRows({
-      entities: Array(9)
-        .fill(false)
-        .reduce((acc, _, index) => ({ ...acc, [index]: false }), {}),
-      relations: Array(10)
-        .fill(false)
-        .reduce((acc, _, index) => ({ ...acc, [index]: false }), {}),
-    });
+    clearImportExcelDraft();
+    setImportDraft(createEmptyImportExcelDraft());
     setValid(null); // Reset validation state
-    setSelectAllEntities(false); // Reset "Select All" checkbox
 
     // Reset file input
     if (fileInputRef.current) {
@@ -755,10 +884,7 @@ export function ImportViewExcel() {
     }
     setEntitiesFile(null); // Clear file state
     setProgress(0); // Reset progressBar
-    
-    // Clear generated UUIDs
-    clearGeneratedUUIDs();
-    
+
     // Reset import states
     setIsImporting(false);
     setImportAborted(false);
@@ -775,21 +901,21 @@ export function ImportViewExcel() {
     event: React.ChangeEvent<HTMLInputElement> | { target: { value: unknown } },
     key: string
   ) => {
-    setSelectedLetters((prev) => ({
+    setSelectedLettersDraft((prev) => ({
       ...prev,
       [key]: event.target.value as string,
     }));
   };
 
   const handleUseTextFieldToggle = (key: string) => {
-    setUseTextField((prev) => {
+    setUseTextFieldDraft((prev) => {
       const newValue = !prev[key];
       return { ...prev, [key]: newValue };
     });
 
     if (!useTextField[key]) {
-      setTextFieldValues((prev) => ({ ...prev, [key]: "" }));
-      setSelectedLetters((prev) => ({ ...prev, [key]: "" }));
+      setTextFieldValuesDraft((prev) => ({ ...prev, [key]: "" }));
+      setSelectedLettersDraft((prev) => ({ ...prev, [key]: "" }));
     }
   };
 
@@ -797,14 +923,14 @@ export function ImportViewExcel() {
     index: number,
     table: "entities" | "relations"
   ) => {
-    setCheckedRows((prev) => ({
+    setCheckedRowsDraft((prev) => ({
       ...prev,
       [table]: { ...prev[table], [index]: !prev[table][index] },
     }));
   };
 
   const handleSelectAll = (table: "entities" | "relations") => {
-    setCheckedRows((prev) => {
+    setCheckedRowsDraft((prev) => {
       const allChecked = Object.values(prev[table]).every(Boolean);
       const newCheckedRows: CheckedRows = {};
       for (let i = 0; i < (table === "entities" ? 9 : 10); i++) {
@@ -813,23 +939,6 @@ export function ImportViewExcel() {
       return { ...prev, [table]: newCheckedRows };
     });
   };
-
-  useEffect(() => {
-    // Initialize "Select All" checkbox state
-    setSelectAllEntities(false);
-  }, []);
-
-  useEffect(() => {
-    // Update all entities checkboxes based on the "Select All" checkbox
-    const newCheckedRows = { ...checkedRows.entities };
-    Object.keys(newCheckedRows).forEach((index) => {
-      newCheckedRows[parseInt(index)] = selectAllEntities;
-    });
-    setCheckedRows((prev) => ({
-      ...prev,
-      entities: newCheckedRows,
-    }));
-  }, [selectAllEntities]);
 
   const alphabet = Array.from(Array(26)).map((e, i) =>
     String.fromCharCode(i + 65)
@@ -1005,6 +1114,10 @@ export function ImportViewExcel() {
         const sheetName = textFieldValues[`sheetField${index}`] || "";
         const useNameTextField = useTextField[`name${index}`];
         const nameColumnLetter = selectedLetters[`selectName${index}`] || "";
+        const nameEnColumnLetter = selectedLetters[`selectNameEn${index}`] || "";
+        const descriptionColumnLetter = selectedLetters[`selectDescription${index}`] || "";
+        const useNameEnTextField = useTextField[`nameEn${index}`];
+        const useDescriptionTextField = useTextField[`description${index}`];
         const useIdTextField = useTextField[`id${index}`];
         let idColumnLetter = selectedLetters[`selectID${index}`] || "";
 
@@ -1020,6 +1133,8 @@ export function ImportViewExcel() {
           // Verwende den Textfeldwert direkt für den Namen
           const name = textFieldValues[`name${index}`] || "";
           let id = textFieldValues[`id${index}`] || "";
+          const nameEn = useNameEnTextField ? textFieldValues[`nameEn${index}`] || "" : "";
+          const description = useDescriptionTextField ? textFieldValues[`description${index}`] || "" : "";
 
           // Check if we have sequential UUIDs for this entity type
           const hasSequentialUUIDs = sequentialUUIDs[entityLabel] && sequentialUUIDs[entityLabel].length > 0;
@@ -1043,7 +1158,7 @@ export function ImportViewExcel() {
             if (
               !isDuplicate(entityExcelDataTemp[entityLabel], name, id)
             ) {
-              entityExcelDataTemp[entityLabel].push({ name, id });
+              entityExcelDataTemp[entityLabel].push({ name, nameEn, description, id });
             }
           } else {
             console.warn(`Kein gültiger Name für ${entityLabel} gefunden.`);
@@ -1055,9 +1170,52 @@ export function ImportViewExcel() {
           if (hasSequentialUUIDs) {
             // Use sequential UUIDs in order
             console.log(`Using sequential UUIDs for ${entityLabel}:`, sequentialUUIDs[entityLabel]);
+            const nameDetails: { [name: string]: { nameEn?: string; description?: string } } = {};
+            const nameEnText = useNameEnTextField ? textFieldValues[`nameEn${index}`] || "" : "";
+            const descriptionText = useDescriptionTextField ? textFieldValues[`description${index}`] || "" : "";
+
+            if (!useNameEnTextField || !useDescriptionTextField) {
+              if (sheetName && (nameEnColumnLetter || descriptionColumnLetter)) {
+              const sheet = workbook.getWorksheet(sheetName);
+              if (sheet) {
+                const nameColumnIndex = columnLetterToIndex(nameColumnLetter) + 1;
+                const nameEnColumnIndex = nameEnColumnLetter
+                  ? columnLetterToIndex(nameEnColumnLetter) + 1
+                  : 0;
+                const descriptionColumnIndex = descriptionColumnLetter
+                  ? columnLetterToIndex(descriptionColumnLetter) + 1
+                  : 0;
+
+                sheet.eachRow({ includeEmpty: false }, (row: ExcelJS.Row, rowNumber: number) => {
+                  if (rowNumber === 1) return;
+                  const name = String(row.getCell(nameColumnIndex).value || "").trim();
+                  if (!name || nameDetails[name]) return;
+
+                  const nameEn = nameEnColumnIndex
+                    ? String(row.getCell(nameEnColumnIndex).value || "").trim()
+                    : "";
+                  const description = descriptionColumnIndex
+                    ? String(row.getCell(descriptionColumnIndex).value || "").trim()
+                    : "";
+
+                  nameDetails[name] = {
+                    nameEn: nameEn || undefined,
+                    description: description || undefined
+                  };
+                });
+              }
+            }
+            }
+
             sequentialUUIDs[entityLabel].forEach(entry => {
               if (!isDuplicate(entityExcelDataTemp[entityLabel], entry.name, entry.uuid)) {
-                entityExcelDataTemp[entityLabel].push({ name: entry.name, id: entry.uuid });
+                const details = nameDetails[entry.name] || {};
+                entityExcelDataTemp[entityLabel].push({
+                  name: entry.name,
+                  nameEn: details.nameEn ?? (nameEnText || undefined),
+                  description: details.description ?? (descriptionText || undefined),
+                  id: entry.uuid
+                });
               }
             });
           } else {
@@ -1078,18 +1236,34 @@ export function ImportViewExcel() {
             }
 
             const nameColumnIndex = columnLetterToIndex(nameColumnLetter) + 1; // ExcelJS ist 1-basiert
+            const nameEnColumnIndex = nameEnColumnLetter
+              ? columnLetterToIndex(nameEnColumnLetter) + 1
+              : 0;
+            const descriptionColumnIndex = descriptionColumnLetter
+              ? columnLetterToIndex(descriptionColumnLetter) + 1
+              : 0;
             const idColumnIndex = columnLetterToIndex(idColumnLetter) + 1;
 
             // Überspringe die Kopfzeile und verarbeite die Daten ab Zeile 2
             sheet.eachRow({ includeEmpty: false }, (row: ExcelJS.Row, rowNumber: number) => {
               if (rowNumber === 1) return; // Kopfzeile überspringen
-              const name = row.getCell(nameColumnIndex).value as string;
+              const name = String(row.getCell(nameColumnIndex).value ?? "").trim();
+              const nameEn = useNameEnTextField
+                ? textFieldValues[`nameEn${index}`] || ""
+                : nameEnColumnIndex
+                  ? String(row.getCell(nameEnColumnIndex).value || "").trim()
+                  : "";
+              const description = useDescriptionTextField
+                ? textFieldValues[`description${index}`] || ""
+                : descriptionColumnIndex
+                  ? String(row.getCell(descriptionColumnIndex).value || "").trim()
+                  : "";
               let id: string;
 
               // Check if ID column is provided
               if (idColumnLetter && idColumnLetter !== "") {
                 // Use provided ID column
-                id = row.getCell(idColumnIndex).value as string;
+                id = String(row.getCell(idColumnIndex).value ?? "").trim();
               } else {
                 // Auto-generate UUID based on name
                 id = getOrCreateUUID(entityLabel, name);
@@ -1102,7 +1276,12 @@ export function ImportViewExcel() {
 
               if (name && id) {
                 if (!isDuplicate(entityExcelDataTemp[entityLabel], name, id)) {
-                  entityExcelDataTemp[entityLabel].push({ name, id });
+                  entityExcelDataTemp[entityLabel].push({
+                    name,
+                    nameEn: nameEn || undefined,
+                    description: description || undefined,
+                    id
+                  });
                 }
               } else {
                 console.warn(
@@ -1380,39 +1559,39 @@ export function ImportViewExcel() {
       [key: string]: { recordType: CatalogRecordType; tag: string };
     } = {
       Referenzdokument: {
-        recordType: CatalogRecordType.ExternalDocument,
+        recordType: 'ExternalDocument',
         tag: "Referenzdokument",
       },
       Dictionary: {
-        recordType: CatalogRecordType.Dictionary,
+        recordType: 'Dictionary',
         tag: "Dictionary",
       },
       Thema: {
-        recordType: CatalogRecordType.Subject,
+        recordType: 'Subject',
         tag: "Thema",
       },
       Klasse: {
-        recordType: CatalogRecordType.Subject,
+        recordType: 'Subject',
         tag: "Klasse",
       },
       Merkmal: {
-        recordType: CatalogRecordType.Property,
+        recordType: 'Property',
         tag: "Merkmal",
       },
       Merkmalsgruppe: {
-        recordType: CatalogRecordType.Subject,
+        recordType: 'Subject',
         tag: "Merkmalsgruppe",
       },
       Werteliste: {
-        recordType: CatalogRecordType.ValueList,
+        recordType: 'ValueList',
         tag: "Werteliste",
       },
       Maßeinheit: {
-        recordType: CatalogRecordType.Unit,
+        recordType: 'Unit',
         tag: "Maßeinheit",
       },
       Wert: {
-        recordType: CatalogRecordType.Value,
+        recordType: 'Value',
         tag: "Wert",
       },
     };
@@ -1479,7 +1658,7 @@ export function ImportViewExcel() {
           return;
         }
         
-        const { name, id } = entity;
+        const { name, nameEn, description, id } = entity;
 
         if (!name) {
           console.warn(`Skipping empty name for ${entityKey}`);
@@ -1491,15 +1670,26 @@ export function ImportViewExcel() {
           setCurrentAction(`Erstelle ${entityKey}: ${name}`);
           console.log(`Creating record "${recordType}" with name: ${name}`);
           
+          const names = [{ languageTag: "de", value: name }];
+          if (nameEn) {
+            names.push({ languageTag: "en", value: nameEn });
+          }
+
+          const properties: any = {
+            id: id,
+            names: names
+          };
+
+          if (entityKey !== "Dictionary" && description) {
+            properties.descriptions = [{ languageTag: "de", value: description }];
+          }
+
           await create({
             variables: {
               input: {
                 catalogEntryType: recordType,
                 tags: tagIds,
-                properties: {
-                  id: id,
-                  names: [{ languageTag: "de", value: name }],
-                },
+                properties: properties,
               },
             },
           });
@@ -1547,17 +1737,17 @@ export function ImportViewExcel() {
   }) => {
     // Define relationship types mapping directly to RelationshipRecordType
     const relTypes: { [key: string]: RelationshipRecordType } = {
-      Rel_Concept_Referenzdokument: RelationshipRecordType.ReferenceDocuments,
-      Rel_Concept_Dictionary: RelationshipRecordType.Dictionary,
-      Rel_Thema_Klasse: RelationshipRecordType.RelationshipToSubject,
-      Rel_Klasse_Merkmal: RelationshipRecordType.Properties,
-      Rel_Merkmal_Maßeinheit: RelationshipRecordType.Units,
-      Rel_Merkmal_Werteliste: RelationshipRecordType.PossibleValues,
-      Rel_Werteliste_Maßeinheit: RelationshipRecordType.Unit,
-      Rel_Werteliste_Wert: RelationshipRecordType.Values,
-      Rel_Klasse_Merkmalsgruppe: RelationshipRecordType.RelationshipToSubject,
-      Rel_Merkmalsgruppe_Merkmal: RelationshipRecordType.Properties
-      // Rel_Thema_Thema: RelationshipRecordType.RelationshipToSubject 
+      Rel_Concept_Referenzdokument: 'ReferenceDocuments',
+      Rel_Concept_Dictionary: 'Dictionary',
+      Rel_Thema_Klasse: 'RelationshipToSubject',
+      Rel_Klasse_Merkmal: 'Properties',
+      Rel_Merkmal_Maßeinheit: 'Units',
+      Rel_Merkmal_Werteliste: 'PossibleValues',
+      Rel_Werteliste_Maßeinheit: 'Unit',
+      Rel_Werteliste_Wert: 'Values',
+      Rel_Klasse_Merkmalsgruppe: 'RelationshipToSubject',
+      Rel_Merkmalsgruppe_Merkmal: 'Properties'
+      // Rel_Thema_Thema: 'RelationshipToSubject' 
     };
 
     // Import status
@@ -1607,10 +1797,11 @@ export function ImportViewExcel() {
 
         try {
           let properties: any = {};
-          if (relationshipType === RelationshipRecordType.RelationshipToSubject) {
+          if (relationshipType === 'RelationshipToSubject') {
             properties = {
               relationshipToSubjectProperties: {
-                relationshipType: "XTD_SCHEMA_LEVEL"
+                name: relationKey === 'Rel_Klasse_Merkmalsgruppe' ? 'hasPropertyGroup' : undefined,
+                relationshipType: "XTD_INSTANCE_LEVEL"
               }
             }
           }
@@ -1687,6 +1878,8 @@ export function ImportViewExcel() {
             <StyledHeaderCell><T keyName="import_excel.label" /></StyledHeaderCell>
             <StyledHeaderCell><T keyName="import_excel.sheet" /></StyledHeaderCell>
             <StyledHeaderCell><T keyName="import_excel.name" /></StyledHeaderCell>
+            <StyledHeaderCell>Name (EN)</StyledHeaderCell>
+            <StyledHeaderCell>Description</StyledHeaderCell>
             <StyledHeaderCell><T keyName="import_excel.id" /></StyledHeaderCell>
             <StyledHeaderCell>UUID Generation</StyledHeaderCell>
           </TableRow>
@@ -1740,6 +1933,9 @@ export function ImportViewExcel() {
                       disabled={!checkedRows.entities[index]}
                       size="small"
                     >
+                      <MenuItem value="">
+                        <em>...</em>
+                      </MenuItem>
                       {alphabet.map((letter) => (
                         <MenuItem key={letter} value={letter}>
                           {letter}
@@ -1758,6 +1954,84 @@ export function ImportViewExcel() {
                 </FlexBox>
               </StyledTableCell>
               <StyledTableCell>
+                <FlexBox>
+                  {useTextField[`nameEn${index}`] ? (
+                    <TextField
+                      value={textFieldValues[`nameEn${index}`] || ""}
+                      onChange={(e) => handleTextFieldChange(e, `nameEn${index}`)}
+                      fullWidth
+                      placeholder="Name (EN)"
+                      disabled={!checkedRows.entities[index]}
+                      size="small"
+                    />
+                  ) : (
+                    <FullWidthSelect
+                      value={selectedLetters[`selectNameEn${index}`] || ""}
+                      onChange={(e) => handleSelectChange(e, `selectNameEn${index}`)}
+                      displayEmpty
+                      disabled={!checkedRows.entities[index]}
+                      size="small"
+                    >
+                      <MenuItem value="">
+                        <em>...</em>
+                      </MenuItem>
+                      {alphabet.map((letter) => (
+                        <MenuItem key={letter} value={letter}>
+                          {letter}
+                        </MenuItem>
+                      ))}
+                    </FullWidthSelect>
+                  )}
+                {entity.toggle && index <= 3 && (
+                  <Button
+                    size="small"
+                    onClick={() => handleUseTextFieldToggle(`nameEn${index}`)}
+                  >
+                    {useTextField[`nameEn${index}`] ? "Dropdown" : "Text"}
+                  </Button>
+                )}
+                </FlexBox>
+              </StyledTableCell>
+              <StyledTableCell>
+                <FlexBox>
+                  {useTextField[`description${index}`] ? (
+                    <TextField
+                      value={textFieldValues[`description${index}`] || ""}
+                      onChange={(e) => handleTextFieldChange(e, `description${index}`)}
+                      fullWidth
+                      placeholder="Beschreibung"
+                      disabled={!checkedRows.entities[index]}
+                      size="small"
+                    />
+                  ) : (
+                    <FullWidthSelect
+                      value={selectedLetters[`selectDescription${index}`] || ""}
+                      onChange={(e) => handleSelectChange(e, `selectDescription${index}`)}
+                      displayEmpty
+                      disabled={!checkedRows.entities[index]}
+                      size="small"
+                    >
+                      <MenuItem value="">
+                        <em>...</em>
+                      </MenuItem>
+                      {alphabet.map((letter) => (
+                        <MenuItem key={letter} value={letter}>
+                          {letter}
+                        </MenuItem>
+                      ))}
+                    </FullWidthSelect>
+                  )}
+                  {entity.toggle && index <= 3 && (
+                    <Button
+                      size="small"
+                      onClick={() => handleUseTextFieldToggle(`description${index}`)}
+                    >
+                      {useTextField[`description${index}`] ? "Dropdown" : "Text"}
+                    </Button>
+                  )}
+                </FlexBox>
+              </StyledTableCell>
+              <StyledTableCell>
                 <SelectContainer>
                   {!useTextField[`id${index}`] && (
                     <FullWidthSelect
@@ -1767,6 +2041,9 @@ export function ImportViewExcel() {
                       disabled={entity.toggle ? useTextField[`id${index}`] || !checkedRows.entities[index] : !checkedRows.entities[index]}
                       size="small"
                     >
+                      <MenuItem value="">
+                        <em>...</em>
+                      </MenuItem>
                       {alphabet.map((letter) => (
                         <MenuItem key={letter} value={letter}>
                           {letter}
@@ -1908,7 +2185,7 @@ export function ImportViewExcel() {
                   size="small"
                 >
                   <MenuItem value="">
-                    <em>Auswählen...</em>
+                    <em>...</em>
                   </MenuItem>
                   
                   <ListSubheader sx={{ fontWeight: 'bold', color: 'primary.main' }}>
@@ -1941,7 +2218,7 @@ export function ImportViewExcel() {
                   size="small"
                 >
                   <MenuItem value="">
-                    <em>Auswählen...</em>
+                    <em>...</em>
                   </MenuItem>
                   
                   <ListSubheader sx={{ fontWeight: 'bold', color: 'primary.main' }}>
@@ -2283,7 +2560,7 @@ export function ImportViewExcel() {
         value={progress} 
         color={importAborted ? "error" : "primary"}
       />
-      <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
+      <Stack direction="row"  sx={{ mt: 1, justifyContent: "space-between" }}>
         <Typography variant="body2" color={importAborted ? "error" : "inherit"}>
           {currentAction || status}
         </Typography>
@@ -2291,7 +2568,7 @@ export function ImportViewExcel() {
       </Stack>
       
       {isImporting && (
-        <Stack direction="row" spacing={2} sx={{ mt: 2 }} alignItems="center">
+        <Stack direction="row" spacing={2} sx={{ mt: 2, alignItems: "center" }} >
           <Typography variant="caption" color="text.secondary">
             ⏱️ Gestartet: {importStartTime?.toLocaleTimeString()}
           </Typography>
@@ -2320,7 +2597,7 @@ export function ImportViewExcel() {
             <Typography variant="h6" gutterBottom>
               Zusammenfassung
             </Typography>
-            <Typography variant="body2" paragraph>
+            <Typography variant="body2" sx={{ mb: 2 }}>
               Gesamtanzahl zu importierender Elemente: <strong>{previewData.totalItems}</strong>
             </Typography>
             
@@ -2369,7 +2646,7 @@ export function ImportViewExcel() {
   return (
     <View heading={<T keyName="import_excel.heading" />}>
       <Box>
-        <Typography variant="body1" paragraph>
+        <Typography variant="body1" sx={{ mb: 2 }}>
           <T keyName="import_excel.description" />
         </Typography>
 

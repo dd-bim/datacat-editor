@@ -21,7 +21,7 @@ const StyledListItemText = styled(ListItemText)({
   textOverflow: "ellipsis",
 });
 
-export type ItemRowProps = {
+type ItemRowProps = {
   items: CatalogRecord[];
   disabledItems: string[];
   showRecordIcons: boolean;
@@ -135,7 +135,7 @@ export default function ItemRow(props: ItemRowComponentProps) {
         <Tooltip title={item.name ?? ""} arrow>
           <StyledListItemText
             primary={item.name}
-            primaryTypographyProps={{
+            sx={{
               style: { fontStyle: item.name ? "italic" : undefined },
             }}
           />

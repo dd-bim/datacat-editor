@@ -31,7 +31,8 @@ import {
   PropertyGroupEntity,
   UnitEntity,
   ValueEntity,
-  DictionaryEntity
+  DictionaryEntity,
+  DataTemplateEntity
 } from "../domain";
 import AppTitle from "./AppTitle";
 import { useAdminAccess } from "../hooks/useAuthContext";
@@ -58,7 +59,7 @@ type AppDrawerItemProps = {
 };
 
 // Enhanced AppDrawerItem with active state handling
-export const AppDrawerItem: FunctionComponent<
+const AppDrawerItem: FunctionComponent<
   AppDrawerItemProps & ListItemProps
 > = (props) => {
   const {
@@ -107,8 +108,8 @@ export const AppDrawerItem: FunctionComponent<
             inset={!icon} 
             primary={primary} 
             secondary={secondary}
-            primaryTypographyProps={{
-              sx: { 
+            sx={{
+              '& .MuiListItemText-primary': {
                 fontWeight: isActive ? 'bold' : 'normal',
                 color: isActive ? 'primary.main' : 'inherit'
               }
@@ -311,6 +312,13 @@ const AppDrawer: FunctionComponent<DrawerProps> = (props) => {
             icon={<ValueEntity.Icon />}
             primary={<T keyName="value.titlePlural">Werte</T>}
             to={`/${ValueEntity.path}`}
+            onClick={handleItemClick}
+          />
+
+          <AppDrawerItem
+            icon={<DataTemplateEntity.Icon />}
+            primary={<T keyName="dataTemplate.titlePlural">Datenvorlagen</T>}
+            to={`/${DataTemplateEntity.path}`}
             onClick={handleItemClick}
           />
         </List>

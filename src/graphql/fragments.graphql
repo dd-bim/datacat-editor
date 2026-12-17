@@ -95,11 +95,13 @@ fragment SearchResultProps on XtdObject {
   __typename
   id
   recordType
+  status
   name(input: { languageTags: ["de-DE", "en-US"] })
   names {
     ...TranslationProps
   }
   comment(input: { languageTags: ["de-DE", "en-US"] })
+  referenceUri
   tags {
     ...TagProps
   }
@@ -153,6 +155,7 @@ fragment ObjectProps on XtdObject {
   comments {
     ...TranslationProps
   }
+  referenceUri
   tags {
     ...TagProps
   }
@@ -164,9 +167,23 @@ fragment ObjectProps on XtdObject {
   }
   replacedObjects {
     id
+    recordType
+    name(input: { languageTags: ["de-DE", "en-US"] })
+    majorVersion
+    minorVersion
+    tags {
+      ...TagProps
+    }
   }
   replacingObjects {
     id
+    recordType
+    name(input: { languageTags: ["de-DE", "en-US"] })
+    majorVersion
+    minorVersion
+    tags {
+      ...TagProps
+    }
   }
   deprecationExplanation {
     ...TranslationProps
@@ -310,6 +327,7 @@ fragment SubjectDetailProps on XtdSubject {
     targetSubjects {
       id
       name(input: { languageTags: ["de", "en"] })
+      referenceUri
       tags {
         id
         name
@@ -325,6 +343,7 @@ fragment SubjectDetailProps on XtdSubject {
     connectingSubject {
       id
       name(input: { languageTags: ["de", "en"] })
+      referenceUri
       tags {
         id
         name

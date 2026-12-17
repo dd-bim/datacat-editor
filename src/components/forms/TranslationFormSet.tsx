@@ -47,7 +47,7 @@ export type TranslationFormSetProps = {
     TextFieldProps?: TextFieldProps;
 };
 
-export const sortByLanguage = ({language: a}: TextPropsFragment, {language: b}: TextPropsFragment) => {
+const sortByLanguage = ({language: a}: TextPropsFragment, {language: b}: TextPropsFragment) => {
     return a.code.localeCompare(b.code);
 };
 
@@ -100,7 +100,7 @@ export default function TranslationFormSet(props: TranslationFormSetProps) {
                 {translationForms.length ? (
                     translationForms
                 ): (
-                    <Box key="no-translation" width="100%">
+                    <Box key="no-translation" sx={{ width: '100%' }} >
                         <Typography
                             variant="body2"
                             color="textSecondary"

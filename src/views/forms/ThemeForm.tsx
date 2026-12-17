@@ -63,7 +63,7 @@ const ThemeForm: FC<FormProps<SubjectRelationsMinimalPropsFragment>> = (props) =
     const relatedPropertyGroups = {
         relId: relatedRelations[0]?.id ?? null,
         targetSubjects: allTargetSubjects,
-        relationshipType: XtdRelationshipKindEnum.XtdSchemaLevel
+        relationshipType: 'XTD_SCHEMA_LEVEL' as unknown as XtdRelationshipKindEnum
     };
 
     const relatingRelations = entry.connectingSubjects ?? [];
@@ -71,7 +71,7 @@ const ThemeForm: FC<FormProps<SubjectRelationsMinimalPropsFragment>> = (props) =
 
     return (
         <FormView>
-            <Box display="flex" gap={2}>
+            <Box sx={{ display: "flex", gap: 2 }}>
                 <StatusFormSet
                     catalogEntryId={id}
                     status={entry.status}
@@ -85,6 +85,12 @@ const ThemeForm: FC<FormProps<SubjectRelationsMinimalPropsFragment>> = (props) =
             <NameFormSet
                 catalogEntryId={id}
                 names={entry.names[0].texts}
+                refetch={refetch}
+            />
+
+            <DefinitionFormSet
+                catalogEntryId={id}
+                definitions={entry.definition?.texts ?? []}
                 refetch={refetch}
             />
 
@@ -106,12 +112,6 @@ const ThemeForm: FC<FormProps<SubjectRelationsMinimalPropsFragment>> = (props) =
                 minorVersion={entry.minorVersion}
             />
 
-            <DefinitionFormSet
-                catalogEntryId={id}
-                definitions={entry.definition?.texts ?? []}
-                refetch={refetch}
-            />
-
             <ExampleFormSet
                 catalogEntryId={id}
                 examples={entry.examples?.[0]?.texts ?? []}
@@ -121,7 +121,7 @@ const ThemeForm: FC<FormProps<SubjectRelationsMinimalPropsFragment>> = (props) =
             <TransferListView
                 title={<span><b><T keyName="document.titlePlural" /></b><T keyName={"concept.reference_documents"} /></span>}
                 relatingItemId={id}
-                relationshipType={RelationshipRecordType.ReferenceDocuments}
+                relationshipType={'ReferenceDocuments'}
                 relationships={relatedDocuments}
                 searchInput={{
                     entityTypeIn: [DocumentEntity.recordType],
@@ -135,7 +135,7 @@ const ThemeForm: FC<FormProps<SubjectRelationsMinimalPropsFragment>> = (props) =
             <TransferListView
                 title={<span><b><T keyName={"concept.similar_concepts"} /></b></span>}
                 relatingItemId={id}
-                relationshipType={RelationshipRecordType.SimilarTo}
+                relationshipType={'SimilarTo'}
                 relationships={entry.similarTo ?? []}
                 searchInput={{
                     entityTypeIn: [DocumentEntity.recordType, PropertyEntity.recordType, ValueListEntity.recordType, UnitEntity.recordType, ClassEntity.recordType],
@@ -155,7 +155,7 @@ const ThemeForm: FC<FormProps<SubjectRelationsMinimalPropsFragment>> = (props) =
             <TransferListViewRelationshipToSubject
                 title={<span><b><T keyName="class.titlePlural" /></b><T keyName="theme.assigned_classes" /></span>}
                 relatingItemId={id}
-                relationshipType={RelationshipRecordType.RelationshipToSubject}
+                relationshipType={'RelationshipToSubject'}
                 relationships={relatedPropertyGroups}
                 searchInput={{
                     entityTypeIn: [ClassEntity.recordType],
@@ -169,7 +169,7 @@ const ThemeForm: FC<FormProps<SubjectRelationsMinimalPropsFragment>> = (props) =
             <TransferListViewRelationshipToSubject
                 title={<span><b><T keyName="theme.child_themes"/></b><T keyName="theme.assigned_classes" /></span>}
                 relatingItemId={id}
-                relationshipType={RelationshipRecordType.RelationshipToSubject}
+                relationshipType={'RelationshipToSubject'}
                 relationships={relatedPropertyGroups}
                 searchInput={{
                     entityTypeIn: [ThemeEntity.recordType],

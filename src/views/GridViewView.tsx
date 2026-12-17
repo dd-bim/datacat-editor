@@ -118,7 +118,10 @@ const EXCLUDED_TAGS = [
     "Maßeinheit",
     "Werteliste",
     "Merkmalsgruppe",
-    "Referenzdokument"
+    "Referenzdokument",
+    "Objekttyp",
+    "Datenvorlage",
+    "IFC"
 ] as const;
 
 // Replace makeStyles with styled components
@@ -244,12 +247,14 @@ const DataGridToolbar = memo(({
                 placeholder={t("grid_view.search_placeholder") || "Suchen..."}
                 value={searchText}
                 onChange={(e) => onSearchChange(e.target.value)}
-                InputProps={{
+                slotProps={{
+                    input: {
                     startAdornment: (
                         <InputAdornment position="start">
                             <SearchIcon />
                         </InputAdornment>
                     ),
+                    },
                 }}
                 sx={{ minWidth: 250 }}
             />

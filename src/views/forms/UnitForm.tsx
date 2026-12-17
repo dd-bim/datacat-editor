@@ -20,6 +20,7 @@ import { RelationshipRecordType } from "../../generated/graphql";
 import DefinitionFormSet from "../../components/forms/DefinitionFormSet";
 import ExampleFormSet from "../../components/forms/ExampleFormSet";
 import { useNavigate } from "react-router-dom";
+import DictionaryFormSet from "../../components/forms/DictionaryFormSet";
 
 const UnitForm = (props: FormProps<UnitDetailPropsFragment>) => {
     const { id } = props;
@@ -70,14 +71,26 @@ const UnitForm = (props: FormProps<UnitDetailPropsFragment>) => {
 
     return (
         <FormView>
-            <StatusFormSet
-                catalogEntryId={id}
-                status={entry.status}
-            />
+            <Box sx={{ display: "flex", gap: 2 }}>
+                <StatusFormSet
+                    catalogEntryId={id}
+                    status={entry.status}
+                />
+                <DictionaryFormSet
+                    catalogEntryId={id}
+                    dictionaryId={entry.dictionary?.id ?? ""}
+                />
+            </Box>
 
             <NameFormSet
                 catalogEntryId={id}
                 names={entry.names[0].texts}
+                refetch={refetch}
+            />
+
+            <DefinitionFormSet
+                catalogEntryId={id}
+                definitions={entry.definition?.texts ?? []}
                 refetch={refetch}
             />
 
@@ -97,12 +110,6 @@ const UnitForm = (props: FormProps<UnitDetailPropsFragment>) => {
                 id={id}
                 majorVersion={entry.majorVersion}
                 minorVersion={entry.minorVersion}
-            />
-
-            <DefinitionFormSet
-                catalogEntryId={id}
-                definitions={entry.definition?.texts ?? []}
-                refetch={refetch}
             />
 
             <ExampleFormSet
@@ -185,7 +192,7 @@ const UnitForm = (props: FormProps<UnitDetailPropsFragment>) => {
             <TransferListView
                 title={<span><b><T keyName="document.titlePlural" /></b><T keyName={"concept.reference_documents"} /></span>}
                 relatingItemId={id}
-                relationshipType={RelationshipRecordType.ReferenceDocuments}
+                relationshipType={'ReferenceDocuments'}
                 relationships={relatedDocuments}
                 searchInput={{
                     entityTypeIn: [DocumentEntity.recordType],
@@ -199,7 +206,7 @@ const UnitForm = (props: FormProps<UnitDetailPropsFragment>) => {
             <TransferListView
                 title={<span><b><T keyName={"concept.similar_concepts"} /></b></span>}
                 relatingItemId={id}
-                relationshipType={RelationshipRecordType.SimilarTo}
+                relationshipType={'SimilarTo'}
                 relationships={entry.similarTo ?? []}
                 searchInput={{
                     entityTypeIn: [DocumentEntity.recordType, PropertyEntity.recordType, ValueListEntity.recordType, UnitEntity.recordType, ClassEntity.recordType],

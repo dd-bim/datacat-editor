@@ -57,7 +57,7 @@ const DocumentForm = (props: FormProps<ExternalDocumentDetailPropsFragment>) => 
 
     return (
         <FormView>
-            <Box display="flex" gap={2}>
+            <Box sx={{ display: "flex", gap: 2 }}>
                 <StatusFormSet
                     catalogEntryId={id}
                     status={entry.status}
@@ -71,6 +71,12 @@ const DocumentForm = (props: FormProps<ExternalDocumentDetailPropsFragment>) => 
             <NameFormSet
                 catalogEntryId={id}
                 names={entry.names[0].texts}
+                refetch={refetch}
+            />
+
+            <DefinitionFormSet
+                catalogEntryId={id}
+                definitions={entry.definition?.texts ?? []}
                 refetch={refetch}
             />
 
@@ -90,12 +96,6 @@ const DocumentForm = (props: FormProps<ExternalDocumentDetailPropsFragment>) => 
                 id={id}
                 majorVersion={entry.majorVersion}
                 minorVersion={entry.minorVersion}
-            />
-
-            <DefinitionFormSet
-                catalogEntryId={id}
-                definitions={entry.definition?.texts ?? []}
-                refetch={refetch}
             />
 
             <ExampleFormSet
@@ -145,7 +145,7 @@ const DocumentForm = (props: FormProps<ExternalDocumentDetailPropsFragment>) => 
             <TransferListView
                 title={<span><b><T keyName={"concept.similar_concepts"} /></b></span>}
                 relatingItemId={id}
-                relationshipType={RelationshipRecordType.SimilarTo}
+                relationshipType={'SimilarTo'}
                 relationships={entry.similarTo ?? []}
                 searchInput={{
                     entityTypeIn: [DocumentEntity.recordType, PropertyEntity.recordType, ValueListEntity.recordType, UnitEntity.recordType, ClassEntity.recordType],

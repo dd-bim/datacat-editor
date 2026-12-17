@@ -1,10 +1,3 @@
-/**
- * DomainClassForm - Formular für Domänenklassen
- * 
- * Zeigt die Relationen als kompakte Chips in Kacheln an.
- * Für die Legacy-Version mit TransferList-Ansichten siehe deprecated/DomainClassFormLegacy.tsx
- */
-
 import { useQuery } from "@apollo/client/react";
 import {
   XtdRelationshipKindEnum,
@@ -36,6 +29,9 @@ import FormSet, { FormSetTitle } from "../../components/forms/FormSet";
 import { useNavigate } from "react-router-dom";
 import DictionaryFormSet from "../../components/forms/DictionaryFormSet";
 import InferredPropertiesView from "../InferredPropertiesView";
+import IfcReferenceForm from "../../components/forms/IfcReferenceForm";
+
+const IFC_REFERENCE_TAG = "e7c376e9-da92-4cd9-9b28-7ae8086834fb";
 
 export default function DomainClassForm(
   props: FormProps<SubjectDetailPropsFragment>
@@ -88,6 +84,30 @@ export default function DomainClassForm(
   };
 
   const relatedRelations = entry.connectedSubjects ?? [];
+  const ifcReferenceRelations = relatedRelations.filter(
+    (rel) =>
+      rel.relationshipType?.name === "hasReference",
+  );
+  const ifcReferences = Array.from(
+    new Map(
+      ifcReferenceRelations
+        .flatMap((relation) => relation.targetSubjects)
+        .filter(
+          (subject) =>
+            subject.referenceUri &&
+            subject.tags.some((tag) => tag.id === IFC_REFERENCE_TAG),
+        )
+        .map((subject) => [
+          subject.id,
+          {
+            id: subject.id,
+            uri: subject.referenceUri as string,
+            code: (subject.name ?? subject.referenceUri) as string,
+          },
+        ]),
+    ).values(),
+  );
+
   // Filter nur hasPropertyGroup Relationen
   const hasPropertyGroupRelation = relatedRelations.find(rel => 
     (rel as any).relationshipType?.name === "hasPropertyGroup"
@@ -96,7 +116,7 @@ export default function DomainClassForm(
   const relatedPropertyGroups = {
     relId: hasPropertyGroupRelation?.id ?? null,
     targetSubjects: allTargetSubjects,
-    relationshipType: XtdRelationshipKindEnum.XtdInstanceLevel,
+    relationshipType: 'XTD_INSTANCE_LEVEL' as unknown as XtdRelationshipKindEnum,
     name: "hasPropertyGroup"
   };
 
@@ -110,7 +130,7 @@ export default function DomainClassForm(
 
   return (
     <FormView>
-      <Box display="flex" gap={2}>
+      <Box sx={{ display: "flex", gap: 2 }}>
         <StatusFormSet
           catalogEntryId={id}
           status={entry.status}
@@ -124,6 +144,12 @@ export default function DomainClassForm(
       <NameFormSet
         catalogEntryId={id}
         names={entry.names[0].texts}
+        refetch={refetch}
+      />
+
+      <DefinitionFormSet
+        catalogEntryId={id}
+        definitions={entry.definition?.texts ?? []}
         refetch={refetch}
       />
 
@@ -145,16 +171,16 @@ export default function DomainClassForm(
         minorVersion={entry.minorVersion}
       />
 
-      <DefinitionFormSet
-        catalogEntryId={id}
-        definitions={entry.definition?.texts ?? []}
-        refetch={refetch}
-      />
-
       <ExampleFormSet
         catalogEntryId={id}
         examples={entry.examples?.[0]?.texts ?? []}
         refetch={refetch}
+      />
+
+      <IfcReferenceForm
+        catalogEntryId={id}
+        references={ifcReferences}
+        onChange={handleOnUpdate}
       />
 
       <FormSet>
@@ -176,7 +202,7 @@ export default function DomainClassForm(
       <TransferListViewRelationshipToSubject
         title={<span><b><T keyName="propertyGroup.titlePlural" /></b><T keyName={"class.assigned_concepts"} /></span>}
         relatingItemId={id}
-        relationshipType={RelationshipRecordType.RelationshipToSubject}
+        relationshipType={'RelationshipToSubject'}
         relationships={relatedPropertyGroups}
         searchInput={{
           entityTypeIn: [PropertyGroupEntity.recordType],
@@ -190,7 +216,7 @@ export default function DomainClassForm(
       <TransferListView
         title={<span><b><T keyName="property.titlePlural" /></b><T keyName={"class.assigned_concepts"} /></span>}
         relatingItemId={id}
-        relationshipType={RelationshipRecordType.Properties}
+        relationshipType={'Properties'}
         relationships={relatedProperties}
         searchInput={{
           entityTypeIn: [PropertyEntity.recordType],
@@ -207,7 +233,7 @@ export default function DomainClassForm(
       <TransferListView
         title={<span><b><T keyName="document.titlePlural" /></b><T keyName={"concept.reference_documents"} /></span>}
         relatingItemId={id}
-        relationshipType={RelationshipRecordType.ReferenceDocuments}
+        relationshipType={'ReferenceDocuments'}
         relationships={relatedDocuments}
         searchInput={{
           entityTypeIn: [DocumentEntity.recordType],
@@ -221,7 +247,7 @@ export default function DomainClassForm(
       <TransferListView
         title={<span><b><T keyName={"concept.similar_concepts"} /></b></span>}
         relatingItemId={id}
-        relationshipType={RelationshipRecordType.SimilarTo}
+        relationshipType={'SimilarTo'}
         relationships={entry.similarTo ?? []}
         searchInput={{
           entityTypeIn: [DocumentEntity.recordType, PropertyEntity.recordType, ValueListEntity.recordType, UnitEntity.recordType, ClassEntity.recordType],
@@ -242,6 +268,20 @@ export default function DomainClassForm(
         title={<span><b><T keyName="theme.titlePlural" /></b><T keyName="class.themes_using_class"></T></span>}
         emptyMessage={<T keyName="class.no_themes_using_class" />}
         relatingRecords={allRelatingSubjects}
+      />
+
+      <RelatingRecordsFormSet
+        title={<span><b><T keyName="class.replaced_objects">Ältere Objekte</T></b></span>}
+        emptyMessage={<T keyName="class.no_replaced_objects">Keine älteren Objekte</T>}
+        relatingRecords={entry.replacedObjects}
+        showVersion
+      />
+
+      <RelatingRecordsFormSet
+        title={<span><b><T keyName="class.replacing_objects">Neuere Objekte</T></b></span>}
+        emptyMessage={<T keyName="class.no_replacing_objects">Keine neueren Objekte</T>}
+        relatingRecords={entry.replacingObjects}
+        showVersion
       />
 
       {/* ==================== KOMPAKTE RELATIONS-ANSICHT ==================== */}
